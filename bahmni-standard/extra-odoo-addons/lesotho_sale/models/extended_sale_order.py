@@ -84,7 +84,63 @@ class ExtendedSaleOrder(models.Model):
         store=True,
         help="Blood pressure (e.g., 120/80 mmHg).",
     )
+# =========== STATE SELECTION EXTENSION ============
+    state = fields.Selection(
+        selection_add=[
+            ('awaiting_verification', 'Awaiting Verification'),
+            ('awaiting_validation', 'Awaiting Validation'),
+            ('rejected_call_centre', 'Rejected to Call Centre'),
+            ('awaiting_batching', 'Awaiting Batching'),
+            ('rejected_facility', 'Rejected to Facility'),
+        ]
+    )
 
+    # ============ TEMPORARY WORKFLOW CONTROL FIELDS ============
+
+    patient_verified = fields.Boolean(
+        string="Patient Verified",
+        help="Temporary field to simulate patient verification"
+    )
+
+    patient_verification_failed = fields.Boolean(
+        string="Patient Verification Failed",
+        help="Temporary field to simulate failed verification"
+    )
+
+    medical_validated = fields.Boolean(
+        string="Medical Validated",
+        help="Temporary field to simulate medical validation"
+    )
+
+    medical_validation_failed = fields.Boolean(
+        string="Medical Validation Failed",
+        help="Temporary field to simulate failed medical validation"
+    )
+# ============ STATUS WORKFLOW LOGIC (TEMP) =================
+    def _update_prescription_state(self):
+        for order in self:
+
+            # Step 1: Created → Awaiting Verification
+            if order.state == 'draft' and len(order.order_line) > 0:
+                order.state = 'awaiting_verification'
+
+            # Step 2: Verification Passed
+            elif order.state == 'awaiting_verification' and order.patient_verified:
+                order.state = 'awaiting_validation'
+
+            # Step 3: Verification Failed
+            elif order.state == 'awaiting_verification' and order.patient_verification_failed:
+                order.state = 'rejected_call_centre'
+
+            # Step 4: Validation Passed
+            elif order.state == 'awaiting_validation' and order.medical_validated:
+                order.state = 'awaiting_batching'
+
+            # Step 5: Validation Failed
+            elif order.state == 'awaiting_validation' and order.medical_validation_failed:
+                order.state = 'rejected_facility'
+# ===========================================================================
+    
     @api.depends("systolic", "diastolic")
     def _compute_bp_display(self):
         for order in self:
@@ -154,8 +210,16 @@ class ExtendedSaleOrder(models.Model):
                     _logger.error(
                         "Failed to process patient allergies from Bahmni: %s", str(e)
                     )
+        orders._update_prescription_state()
 
         return orders
+    # ============ OVERRIDE WRITE TO UPDATE PRESCRIPTION STATUS BASED ON WORKFLOW FIELDS ============
+    def write(self, vals):
+        res = super(ExtendedSaleOrder, self).write(vals)
+
+        self._update_prescription_state()
+
+        return res
 
     # ============ ACTION METHODS ============
     def action_view_dispensing_lines(self):
