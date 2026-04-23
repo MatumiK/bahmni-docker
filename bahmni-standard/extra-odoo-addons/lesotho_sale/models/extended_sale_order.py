@@ -210,7 +210,7 @@ class ExtendedSaleOrder(models.Model):
                     _logger.error(
                         "Failed to process patient allergies from Bahmni: %s", str(e)
                     )
-        orders._update_prescription_state()
+        orders._update_prescription_state() # MARKED
 
         return orders
     # ============ OVERRIDE WRITE TO UPDATE PRESCRIPTION STATUS BASED ON WORKFLOW FIELDS ============
@@ -220,6 +220,28 @@ class ExtendedSaleOrder(models.Model):
         self._update_prescription_state()
 
         return res
+    
+    def action_verify_patient(self):
+        for order in self:
+            order.patient_verified = True
+        self._update_prescription_state()
+
+    def action_reject_patient(self):
+        for order in self:
+            order.patient_verification_failed = True
+        self._update_prescription_state()
+
+
+    def action_validate_medical(self):
+        for order in self:
+            order.medical_validated = True
+        self._update_prescription_state()
+
+
+    def action_reject_medical(self):
+        for order in self:
+            order.medical_validation_failed = True
+        self._update_prescription_state()
 
     # ============ ACTION METHODS ============
     def action_view_dispensing_lines(self):
